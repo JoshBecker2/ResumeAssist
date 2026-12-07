@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resum&eacute;Assist | Group 3</title>
+    <style>
+        :root {
+            --ub-blue: #005bbb;
+            --ub-navy: #002f56;
+            --ub-white: #ffffff;
+            --ub-light-gray: #e4e4e4;
+            --ub-gray: #666666;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--ub-white);
+            color: #222;
+        }
+
+        header {
+            background: var(--ub-blue);
+            color: var(--ub-white);
+            padding: 14px 20px;
+            font-size: 1.2em;
+        }
+
+        #chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px max(16px, calc((100% - 800px) / 2));
+        }
+
+        .message {
+            width: fit-content;
+            max-width: 85%;
+            margin-bottom: 12px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: var(--ub-light-gray);
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.4;
+        }
+
+        /* rendered Markdown: real HTML elements handle the spacing, so turn pre-wrap off */
+        .markdown { white-space: normal; }
+        .markdown > :first-child { margin-top: 0; }
+        .markdown > :last-child { margin-bottom: 0; }
+        .markdown p, .markdown ul, .markdown ol, .markdown pre { margin: 8px 0; }
+        .markdown h3, .markdown h4 { margin: 12px 0 6px; font-size: 1.05em; }
+        .markdown ul, .markdown ol { padding-left: 22px; }
+        .markdown code { font-family: monospace; background: var(--ub-white); border-radius: 4px; padding: 0 4px; }
+        .markdown pre { background: var(--ub-white); border-radius: 8px; padding: 8px; white-space: pre-wrap; }
+        .markdown pre code { padding: 0; }
+
+        /* animated dots after "Thinking" */
+        .thinking::after {
+            content: '';
+            display: inline-block;
+            width: 1.5em;
+            text-align: left;
+            animation: dots 1.2s infinite;
+        }
+
+        @keyframes dots {
+            0%   { content: ''; }
+            25%  { content: '.'; }
+            50%  { content: '..'; }
+            75%  { content: '...'; }
+        }
+
+        .context-note {
+            margin-bottom: 4px;
+            font-size: 0.75em;
+            opacity: 0.8;
+        }
+
+        .user-message {
+            margin-left: auto;
+            background: var(--ub-blue);
+            color: var(--ub-white);
+        }
+
+        footer {
+            width: 100%;
+            max-width: 832px;
+            margin: 0 auto;
+            padding: 0 16px 14px;
+        }
+
+        #attachments {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .chip {
+            border: 1px solid var(--ub-blue);
+            border-radius: 16px;
+            padding: 4px 10px;
+            font-size: 0.85em;
+            color: var(--ub-navy);
+        }
+
+        button { font: inherit; cursor: pointer; }
+        button:disabled { opacity: 0.45; cursor: default; }
+
+        .chip button {
+            border: none;
+            background: none;
+            padding: 0 0 0 6px;
+            color: var(--ub-gray);
+        }
+
+        #input-bar {
+            position: relative;
+            display: flex;
+            align-items: center; /* keeps the buttons in the middle as the text box grows */
+            gap: 8px;
+            padding: 8px;
+            border: 2px solid var(--ub-navy);
+            border-radius: 28px;
+        }
+
+        #user-input {
+            flex: 1;
+            min-width: 0;
+            border: none;
+            outline: none;
+            font: inherit;
+            resize: none;      /* the script grows it as you type, so no manual resize handle */
+            max-height: 200px; /* stops a pasted resume from taking over the screen; it scrolls instead */
+            padding: 6px 8px;
+        }
+
+        #attach-button, #send-button, #compare-button {
+            border: none;
+            border-radius: 20px;
+            padding: 8px 16px;
+            background: var(--ub-blue);
+            color: var(--ub-white);
+        }
+
+        #compare-button { background: var(--ub-navy); }
+
+        #attach-menu {
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 0;
+            background: var(--ub-white);
+            border: 1px solid var(--ub-light-gray);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        #attach-menu[hidden] { display: none; }
+
+        #attach-menu button {
+            display: block;
+            width: 100%;
+            padding: 10px 18px;
+            border: none;
+            background: none;
+            text-align: left;
+        }
+
+        #attach-menu button:not(:disabled):hover { background: var(--ub-light-gray); }
+
+        .note {
+            margin: 8px 0 0;
+            text-align: center;
+            font-size: 0.8em;
+            color: var(--ub-gray);
+        }
+    </style>
+</head>
+<body>
+
+    <header>Resum&eacute;Assist by Group 3</header>
+
+    <main id="chat-messages" aria-live="polite"></main>
+
+    <footer>
+        <div id="attachments"></div>
+        <div id="input-bar">
+            <div id="attach-menu" hidden>
+                <button type="button" id="add-resume">Resume</button>
+                <button type="button" id="add-jd">Job description</button>
+            </div>
+            <button type="button" id="attach-button" title="Upload a file" aria-label="Upload a file">+</button>
+            <textarea id="user-input" rows="1" aria-label="Message"></textarea>
+            <button type="button" id="compare-button" hidden>Compare jobs</button>
+            <button type="button" id="send-button">Send</button>
+        </div>
+        <p class="note"><i>Important: AI-generated feedback may be wrong and <u>is not a hiring decision.</u></i></p>
+        <input type="file" id="resume-file" accept=".pdf,.docx,.txt" hidden>
+        <input type="file" id="jd-file" accept=".pdf,.docx,.txt" multiple hidden>
+    </footer>
+
+    <script>
+        /*
+         * One endpoint: POST /chat (multipart/form-data, files sent with every message)
+         *   prompt  text
+         *   mode    "chat" or "compare" (backend picks which prompt to inject)
+         *   resume  one file
+         *   jd      one or two files (field repeated)
+         * Reply: { "response": "..." } or { "error": "..." }
+         * Flask converts the files to text, and serves this page
+         */
+
+        // Flask's chat endpoint; full address so it works whether the page is served by Flask or opened from disk (file://)
+        const CHAT_URL = '/chat'; // relative URL: always hits the same server that served this page (avoids localhost vs 127.0.0.1 cross-origin errors)
+        const MAX_JDS = 2; // most job descriptions a user can attach
+        const ALLOWED = /\.(pdf|docx|txt)$/i; // regex: file name must end in .pdf, .docx or .txt (case-insensitive)
+
+        const $ = (id) => document.getElementById(id); // nice trick to save on writing document.getEle... a million times
+
+        // everything the page needs to remember: the attached files (File objects) and whether we're waiting on the server
+        const state = { resume: null, jds: [], busy: false };
+
+        // chat history for conversation: adds one bubble to the chat and returns it so it can be edited later
+        // sender is 'user' or 'bot'; context is an optional small line shown above the text
+        function appendMessage(sender, text, context) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}-message`; // the class decides the bubble color/side (see CSS)
+            if (context) {
+                const note = document.createElement('div');
+                note.className = 'context-note';
+                note.textContent = context;
+                div.appendChild(note);
+            }
+            div.appendChild(document.createTextNode(text)); // text node so model output is never run as HTML
+            $('chat-messages').appendChild(div);
+            $('chat-messages').scrollTop = $('chat-messages').scrollHeight; // scroll to the newest message
+            return div;
+        }
+
+        // --- small Markdown renderer: headings, lists, bold, italics and code ---
+
+        // turns characters HTML treats specially into harmless text, so model output is never run as HTML
+        const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+        // formatting inside a single line
+        function inlineMarkdown(text) {
+            // splitting on `code` puts the code spans at the odd positions, so their contents are left alone
+            return escapeHtml(text).split(/`([^`]+)`/).map((part, i) => i % 2
+                ? `<code>${part}</code>`
+                : part.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+                      .replace(/\*(?!\s)([^*]*[^*\s])\*/g, '<em>$1</em>')
+            ).join('');
+        }
+
+        // goes through the reply line by line and builds the matching HTML
+        function renderMarkdown(text) {
+            let html = '';
+            let list = null;      // 'ul' or 'ol' while inside a list
+            let paragraph = [];   // lines waiting to be joined into one <p>
+            let code = null;      // lines of a ``` block while inside one
+
+            const closeBlocks = () => {
+                if (paragraph.length) html += `<p>${paragraph.join('<br>')}</p>`;
+                if (list) html += `</${list}>`;
+                paragraph = [];
+                list = null;
+            };
+            const codeBlock = () => `<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`;
+
+            for (const line of text.split(/\r?\n/)) {
+                if (line.trim().startsWith('```')) {
+                    if (code) { html += codeBlock(); code = null; }
+                    else { closeBlocks(); code = []; }
+                    continue;
+                }
+                if (code) { code.push(line); continue; }
+
+                const heading = line.match(/^#{1,6}\s+(.*)/);
+                const item = line.match(/^\s*(?:[-*+]|(\d+)\.)\s+(.*)/); // group 1 is only set for numbered items
+
+                if (heading) {
+                    closeBlocks();
+                    const tag = line.startsWith('###') ? 'h4' : 'h3';
+                    html += `<${tag}>${inlineMarkdown(heading[1])}</${tag}>`;
+                } else if (item) {
+                    const type = item[1] ? 'ol' : 'ul';
+                    if (list !== type) {
+                        closeBlocks();
+                        html += item[1] ? `<ol start="${item[1]}">` : '<ul>';
+                        list = type;
+                    }
+                    html += `<li>${inlineMarkdown(item[2])}</li>`;
+                } else if (!line.trim()) {
+                    closeBlocks();
+                } else {
+                    if (list) closeBlocks();
+                    paragraph.push(inlineMarkdown(line));
+                }
+            }
+            closeBlocks();
+            if (code) html += codeBlock(); // block that never got its closing ```
+            return html;
+        }
+
+        // reveals a finished reply a few characters at a time, like it's being typed
+        function typeReply(element, text) {
+            const messages = $('chat-messages');
+            const step = Math.max(2, Math.ceil(text.length / 200)); // long replies take bigger steps, so none takes more than a few seconds
+            const instant = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            let shown = instant ? text.length : 0;
+            element.classList.add('markdown');
+
+            return new Promise((resolve) => {
+                const tick = () => {
+                    // only follow the text if the user hasn't scrolled up to read something else
+                    const atBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+                    shown = Math.min(shown + step, text.length);
+                    element.innerHTML = renderMarkdown(text.slice(0, shown)); // safe: renderMarkdown escapes the text
+                    if (atBottom) messages.scrollTop = messages.scrollHeight;
+                    if (shown < text.length) setTimeout(tick, 20);
+                    else resolve();
+                };
+                tick();
+            });
+        }
+
+        // little popup above the chat bar that displays the file the user uploaded
+        // onRemove is a function that gets called when the user clicks the X
+        function addChip(label, file, onRemove) {
+            const chip = document.createElement('span');
+            chip.className = 'chip';
+            chip.textContent = `${label}: ${file.name}`;
+
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = '✕';
+            remove.setAttribute('aria-label', `Remove ${file.name}`); // label for screen readers, since the button only shows an X
+            remove.disabled = state.busy; // can't remove files while a request is in flight
+            remove.addEventListener('click', () => { onRemove(); render(); }); // update the data, then redraw the screen
+
+            chip.appendChild(remove);
+            $('attachments').appendChild(chip);
+        }
+
+        // redraws everything that depends on state: the file chips, which buttons are enabled, and the placeholder text
+        // call this any time state changes
+        function render() {
+            $('attachments').replaceChildren(); // clear the old chips, then rebuild them from state
+            if (state.resume) addChip('Resume', state.resume, () => state.resume = null);
+            state.jds.forEach((file, i) => addChip(`Job ${i + 1}`, file, () => state.jds.splice(i, 1))); // splice(i, 1) removes item i from the array
+
+            // files are optional now: the user can also just type or paste their resume / job description into the box
+            $('add-resume').disabled = state.resume !== null; // only one resume: remove it to upload another
+            $('add-jd').disabled = state.jds.length >= MAX_JDS;
+            $('attach-button').disabled = state.busy;
+            $('user-input').placeholder = 'Paste your resume and job description, or upload them with +';
+            $('send-button').disabled = state.busy;
+            $('compare-button').hidden = !(state.resume && state.jds.length === MAX_JDS); // compare only makes sense with two JDs
+            $('compare-button').disabled = state.busy;
+        }
+
+        // runs after the user picks files in the file dialog; kind is 'resume' or 'jd'
+        function addFiles(kind, files) {
+            for (const file of files) {
+                if (!ALLOWED.test(file.name)) {
+                    appendMessage('bot', `"${file.name}" was not added. Use a PDF, DOCX, or TXT file.`);
+                } else if (kind === 'resume') {
+                    state.resume = file;
+                } else if (state.jds.length < MAX_JDS) {
+                    state.jds.push(file);
+                } else {
+                    appendMessage('bot', `"${file.name}" was not added. The limit is ${MAX_JDS} job descriptions.`);
+                }
+            }
+            render();
+        }
+
+        // packs the text fields + the raw file bytes into one multipart request and POSTs it to Flask's /chat endpoint
+        // returns the model's answer as a string (throws an Error if anything goes wrong)
+        // async/await lets us wait for the server without freezing the page
+        async function postToChat(prompt, mode, resumeFile, jdFiles) {
+            // FormData builds a multipart request, which is how files travel to a server
+            // a File object is just a handle to the bytes on disk; the browser streams those bytes into the request for us
+            const form = new FormData();
+            form.append('prompt', prompt);
+            form.append('mode', mode); // 'chat' (normal question) or 'compare' (rank the two JDs); the backend uses it to pick a prompt
+            if (resumeFile) form.append('resume', resumeFile); // files are optional; the text itself may contain everything
+            jdFiles.forEach((file) => form.append('jd', file)); // same field name twice, so Flask gets a list of JDs
+
+            // no Content-Type header on purpose: the browser sets it itself (with the boundary that separates the fields)
+            // await pauses here until Flask responds
+            const response = await fetch(CHAT_URL, { method: 'POST', body: form });
+            const data = await response.json().catch(() => ({})); // if the reply isn't valid JSON, use an empty object instead of crashing
+            if (!response.ok || data.error) { // throwing jumps to the catch block in send()
+                throw new Error(data.error || `Server responded with status ${response.status}`);
+            }
+            return data.response || 'Received an empty response from the model.';
+        }
+
+        // runs when the user sends a message: shows it in the chat, calls postToChat, then shows the answer
+        async function send(prompt, mode) {
+            if (state.busy) return; // guard: ignore if already waiting for a reply
+
+            // the "Sent with: ..." line above the user's message ( ... spreads the JD names into one list with the resume)
+            // (left empty when no files are attached, and appendMessage skips the line)
+            const names = [state.resume?.name, ...state.jds.map((f) => f.name)].filter(Boolean); // ?. gives undefined instead of crashing when there's no resume; filter(Boolean) drops it
+            const context = names.length ? `Sent with: ${names.join(', ')}` : '';
+            appendMessage('user', prompt, context);
+            const reply = appendMessage('bot', 'Thinking'); // placeholder bubble we overwrite when the answer arrives
+            reply.classList.add('thinking'); // CSS animates the dots
+            state.busy = true; // lock the buttons until we hear back
+            render();
+
+            try {
+                const answer = await postToChat(prompt, mode, state.resume, state.jds);
+                reply.classList.remove('thinking');
+                await typeReply(reply, answer);
+            } catch (error) { // also reached when the server is down and fetch itself fails
+                console.error(error); // full details for the browser dev console
+                reply.classList.remove('thinking');
+                reply.textContent = `Error: ${error.message}.`;
+                $('chat-messages').scrollTop = $('chat-messages').scrollHeight;
+            }
+
+            state.busy = false; // unlock the buttons whether it worked or not
+            render();
+        }
+
+        // takes whatever is typed in the box and sends it as a normal chat question
+        function sendTyped() {
+            const prompt = $('user-input').value.trim(); // trim removes spaces at the ends
+            if (!prompt || state.busy) return; // ignore empty messages
+            $('user-input').value = ''; // clear the box
+            $('user-input').style.height = 'auto'; // shrink it back to one line
+            send(prompt, 'chat');
+        }
+
+        // --- event listeners: tell the browser which function to run when the user does something ---
+        $('send-button').addEventListener('click', sendTyped);
+        $('user-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) { // Enter sends, Shift+Enter adds a new line (handy for pasted text)
+                e.preventDefault(); // stop the Enter from also typing a newline into the box
+                sendTyped();
+            }
+        });
+        // grow the box to fit whatever was typed or pasted (the CSS max-height caps it)
+        $('user-input').addEventListener('input', (e) => {
+            e.target.style.height = 'auto';
+            e.target.style.height = `${e.target.scrollHeight}px`;
+        });
+
+        // the compare button sends a ready-made question with mode 'compare'
+        $('compare-button').addEventListener('click', () => send(
+            'Compare my resume against both job descriptions. Rank them by estimated compatibility and explain why one is the stronger match.',
+            'compare'
+        ));
+
+        // the + button toggles the Resume / Job description menu
+        $('attach-button').addEventListener('click', (e) => {
+            e.stopPropagation(); // stops this same click from reaching the document listener below, which would close the menu right away
+            $('attach-menu').hidden = !$('attach-menu').hidden;
+        });
+        document.addEventListener('click', () => $('attach-menu').hidden = true); // clicking anywhere else closes the menu
+
+        // the same wiring for both menu items (ids: add-resume / resume-file and add-jd / jd-file)
+        for (const kind of ['resume', 'jd']) {
+            // menu item opens the hidden file picker
+            $(`add-${kind}`).addEventListener('click', () => $(`${kind}-file`).click());
+            $(`${kind}-file`).addEventListener('change', (e) => {
+                addFiles(kind, e.target.files);
+                e.target.value = ''; // reset the picker, otherwise re-picking the same file after removing it wouldn't fire "change"
+            });
+        }
+
+        // runs once when the page loads: greeting + initial draw
+        appendMessage('bot', 'Welcome! Paste your resume and a job description as text, or use the + button to upload them as files. Upload a second job description to see which one suits you better.');
+        render();
+    </script>
+</body>
+</html>
