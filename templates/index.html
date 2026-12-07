@@ -202,8 +202,8 @@
             <button type="button" id="send-button">Send</button>
         </div>
         <p class="note"><i>Important: AI-generated feedback may be wrong and <u>is not a hiring decision.</u></i></p>
-        <input type="file" id="resume-file" accept=".pdf,.docx,.txt" hidden>
-        <input type="file" id="jd-file" accept=".pdf,.docx,.txt" multiple hidden>
+        <input type="file" id="resume-file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden>
+        <input type="file" id="jd-file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" multiple hidden>
     </footer>
 
     <script>
@@ -220,7 +220,7 @@
         // Flask's chat endpoint; full address so it works whether the page is served by Flask or opened from disk (file://)
         const CHAT_URL = '/chat'; // relative URL: always hits the same server that served this page (avoids localhost vs 127.0.0.1 cross-origin errors)
         const MAX_JDS = 2; // most job descriptions a user can attach
-        const ALLOWED = /\.(pdf|docx|txt)$/i; // regex: file name must end in .pdf, .docx or .txt (case-insensitive)
+        const ALLOWED = /\.(pdf|docx|txt|png|jpg|jpeg|webp)$/i; // regex: file name must end in a document or image type (case-insensitive)
 
         const $ = (id) => document.getElementById(id); // nice trick to save on writing document.getEle... a million times
 
@@ -370,7 +370,7 @@
         function addFiles(kind, files) {
             for (const file of files) {
                 if (!ALLOWED.test(file.name)) {
-                    appendMessage('bot', `"${file.name}" was not added. Use a PDF, DOCX, or TXT file.`);
+                    appendMessage('bot', `"${file.name}" was not added. Use a PDF, DOCX, TXT, PNG, JPG, or WEBP file.`);
                 } else if (kind === 'resume') {
                     state.resume = file;
                 } else if (state.jds.length < MAX_JDS) {
@@ -478,6 +478,20 @@
                 e.target.value = ''; // reset the picker, otherwise re-picking the same file after removing it wouldn't fire "change"
             });
         }
+
+        // Ctrl+V with an image on the clipboard attaches it; pasting text works as usual
+        let pasteCount = 0;
+        document.addEventListener('paste', (e) => {
+            const images = [...e.clipboardData.files].filter((f) => /^image\/(png|jpeg|webp)$/.test(f.type));
+            if (!images.length) return;
+            e.preventDefault();
+            if (state.busy) return;
+            for (const image of images) {
+                // clipboard images are usually all called "image.png", so number them
+                const file = new File([image], `pasted-${++pasteCount}.${image.type.split('/')[1]}`, { type: image.type });
+                addFiles(state.resume ? 'jd' : 'resume', [file]); // fills the resume slot first, then job descriptions
+            }
+        });
 
         // runs once when the page loads: greeting + initial draw
         appendMessage('bot', 'Welcome! Paste your resume and a job description as text, or use the + button to upload them as files. Upload a second job description to see which one suits you better.');

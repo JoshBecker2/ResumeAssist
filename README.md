@@ -7,7 +7,7 @@
 
 3. Ensure ollama is running on PC: `ollama serve` from terminal
 
-4. Pull model `llama3.2:1b`
+4. Pull model `llava-phi3` - was llama3.2:1b
 
 ### Running the App:
 

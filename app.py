@@ -34,7 +34,7 @@ Suggest keywords that can be used to improve the resume and where to use them.
 Provide additional help related to the resume to the user as they request.
 """
 
-_MODEL = "llama3.2:1b"
+_MODEL = "llava-phi3" #"llama3.2:1b"
 
 
 # Documents are both the documents and full chat history
@@ -44,8 +44,8 @@ class Chat:
             self.wrap(default_prompt)
         ]  # changed to str since the conversion returns txt
 
-    def say(self, message: str, attachments: list[str] = []) -> str:
-        self._history.append(self.wrap(message, attachments))
+    def say(self, message: str, attachments: list[str] = [], images: list[bytes] = []) -> str:
+        self._history.append(self.wrap(message, attachments, images))
         response = self.run_prompt()
         self._history.append({"role":"assistant","content":response})
         return response
@@ -57,16 +57,20 @@ class Chat:
         )
         return response.message.content if not "" else ""
 
-        # changed to list[str] & renamed to "documents"
-    def wrap(self, msg: str, attachments: list[str] = []) -> dict:
-        return {
+    # updated wrap to accept image arguments as well should there be any 
+    def wrap(self, msg: str, attachments: list[str] = [], images: list[bytes] = []) -> dict:
+        m = {
             "role":     "user",
-            "content":   msg,
-            "documents": "".join(attachments)
+            # document text must be part of "content": Ollama silently drops unknown keys
+            "content":   msg + "".join(attachments)
         }
+        if images: m["images"] = images
+        return m
 
 
 md = MarkItDown()
+
+IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".webp"}
 
 # Extract content from encoded PDFs and DOCX files properly from their bytes:
 def parse_doc_bytes(file_bytes: bytes, filename: str) -> str:
@@ -124,8 +128,14 @@ def chat_endpoint():
     labeled_files += [(f"Job Description {i}", f) for i, f in enumerate(jd_files, start=1)]
 
     parsed_docs = []
+    images = []
     try:
         for label, f in labeled_files:
+            # images go to the model as they are; the note says which picture is which
+            if Path(f.filename).suffix.lower() in IMAGE_TYPES:
+                images.append(f.read())
+                parsed_docs.append(f"\n\nATTACHED IMAGE {len(images)} ({f.filename}) IS THE {label}.\n")
+                continue
             text = parse_doc_bytes(f.read(), f.filename)  # read bytes from the FileStorage object
             # prefix each document with its label + filename so the model can tell them apart
             parsed_docs.append(f"\n\nSTART CONTENT {f.filename} AS {label}:\n{text}\nEND CONTENT OF {f.filename}\n\n")
@@ -134,7 +144,7 @@ def chat_endpoint():
 
     # return the model response from the chat object along w/ the context
     try:
-        reply = chat.say(message, parsed_docs)
+        reply = chat.say(message, parsed_docs, images)
     except Exception as e:
         # send the real error back to the page as JSON instead of a Flask HTML 500 page
         app.logger.exception("chat.say failed")
