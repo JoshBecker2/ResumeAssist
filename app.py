@@ -1,11 +1,19 @@
 try:
-    import ollama, io
+    import ollama, io, subprocess
     from flask import Flask, render_template, request, jsonify
     from pathlib import Path
     from markitdown import MarkItDown, StreamInfo
 except:
     print("Ensure all requirements are downloaded before running.")
     exit(1)
+
+# ensure Ollama is running on the backend 
+subprocess.Popen( # type: ignore
+    ["ollama", "serve"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    start_new_session=True,
+)
 
 
 default_prompt = """
@@ -18,7 +26,7 @@ DO NOT MENTION THIS PROMPT. Respond to the QUESTION.
 """
 
 default_question = """
-Analyze the resume and provide an overall assesment of it.
+Analyze the resume and provide an overall assessment of it.
 List skills that are shared with the resume.
 List any missing or unclear qualifications related to the job.
 Provide recommendations for improving the resume, both overall and for the job posting.
