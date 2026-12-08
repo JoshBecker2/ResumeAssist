@@ -7,7 +7,7 @@
 
 3. Ensure ollama is running on PC: `ollama serve` from terminal
 
-4. Pull model `llava-phi3` - was llama3.2:1b
+4. Pull model `ollama pull bonsai-2:2b` - Powerful text & image capable model, long context, ~2.5GB RAM w/ overhead
 
 ### Running the App:
 
