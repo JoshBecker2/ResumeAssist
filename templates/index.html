@@ -245,6 +245,10 @@
         }
 
         // --- small Markdown renderer: headings, lists, bold, italics and code ---
+        // Notice: Claude wrote this markdown parser entirely. This was an auxiliary feature,
+        //  and does not impact the overarching concepts the project is having us try to learn.
+        //  Saved time and it looks fantastic when you use it. (I hate regex)
+        
 
         // turns characters HTML treats specially into harmless text, so model output is never run as HTML
         const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
